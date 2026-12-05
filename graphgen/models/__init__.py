@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from .searcher.kg.wiki_search import WikiSearch
     from .searcher.web.bing_search import BingSearch
     from .searcher.web.google_search import GoogleSearch
+    from .searcher.web.webrouter_search import WebRouterSearch
     from .splitter import ChineseRecursiveTextSplitter, RecursiveCharacterSplitter
     from .tokenizer import Tokenizer
 
@@ -112,6 +113,7 @@ _import_map = {
     "WikiSearch": ".searcher.kg.wiki_search",
     "BingSearch": ".searcher.web.bing_search",
     "GoogleSearch": ".searcher.web.google_search",
+    "WebRouterSearch": ".searcher.web.webrouter_search",
     # Splitter
     "ChineseRecursiveTextSplitter": ".splitter",
     "RecursiveCharacterSplitter": ".splitter",
