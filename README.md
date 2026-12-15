@@ -291,7 +291,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       # examples/generate/generate_aggregated_qa/aggregated_config.yaml
       global_params:
         working_dir: cache
-        graph_backend: kuzu # graph database backend, support: kuzu, networkx
+        graph_backend: kuzu # graph database backend, support: kuzu, networkx, hydradb
         kv_backend: rocksdb # key-value store backend, support: rocksdb, json_kv
    
       nodes:
@@ -305,6 +305,35 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
 
       # additional settings...
     ```
+
+   `graph_backend` accepts `kuzu` (the default), `networkx`, or `hydradb`. `hydradb` stores the graph in [HydraDB](https://github.com/hydra-db/hydradb), a source-available graph database under the Elastic License 2.0. It speaks the Bolt protocol and a subset of Cypher, so GraphGen talks to it with the official Neo4j Python driver. The default stays `kuzu`.
+
+   Set these variables when `graph_backend` is `hydradb`:
+
+   - `HYDRADB_URI` — Bolt address, default `bolt://localhost:7687`
+   - `HYDRADB_TOKEN` — required bearer token, sent as the Bolt password
+   - `HYDRADB_DATABASE` — graph id, default `default` (HydraDB's id, not Neo4j's `neo4j`)
+
+   A local server uses the pinned `0.6.0` image. On Linux the process runs as uid 10001, so change ownership of the store and the token file before starting it. The [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker) has the full recipe.
+
+    ```bash
+    mkdir -p .hydradb/store
+    printf '%s\n' 'local-development-token-32-bytes' > .hydradb/auth-token
+    chmod 600 .hydradb/auth-token
+    docker run -d --name hydradb \
+      -p 127.0.0.1:7687:7687 -p 127.0.0.1:8443:8443 -p 127.0.0.1:9090:9090 \
+      -v "$PWD/.hydradb/store:/data" \
+      -v "$PWD/.hydradb/auth-token:/run/secrets/auth-token:ro" \
+      -e CLOUD_PROVIDER=local -e LOCAL_PATH=/data \
+      -e GRAPH_NAMESPACE=default -e GRAPH_ID=default \
+      -e GRAPH_CELL_ID=cell-0 -e GRAPH_CELLS=cell-0 -e GRAPH_NODE_ID=node-0 \
+      -e GRAPH_ADVERTISED_BOLT_ADDR=127.0.0.1:7687 \
+      -e GRAPH_BOLT_NODE_ADDRESSES=node-0=127.0.0.1:7687 \
+      -e GRAPH_AUTH_TOKEN_FILE=/run/secrets/auth-token -e GRAPH_ALLOW_PLAINTEXT=true \
+      ghcr.io/hydra-db/hydradb:0.6.0
+    ```
+
+   Node deletion uses `DETACH DELETE`, which the default engine and `GRAPH_CYPHER_ENGINE=legacy` accept. `GRAPH_CYPHER_ENGINE=datafusion` rejects that statement.
 
 3. Generate data
 

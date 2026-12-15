@@ -291,7 +291,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       # examples/generate/generate_aggregated_qa/aggregated_config.yaml
       global_params:
         working_dir: cache
-        graph_backend: kuzu # graph database backend, support: kuzu, networkx
+        graph_backend: kuzu # graph database backend, support: kuzu, networkx, hydradb
         kv_backend: rocksdb # key-value store backend, support: rocksdb, json_kv
    
       nodes:
@@ -305,6 +305,35 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 
       # 其他设置...
     ```
+
+   `graph_backend` 可以是 `kuzu`（默认）、`networkx` 或 `hydradb`。`hydradb` 把图存在 [HydraDB](https://github.com/hydra-db/hydradb) 中。HydraDB 以 Elastic License 2.0 发布，属于 source-available 图数据库；它使用 Bolt 协议，并支持一部分 Cypher，因此 GraphGen 通过官方 Neo4j Python 驱动连接。默认后端仍然是 `kuzu`。
+
+   当 `graph_backend` 为 `hydradb` 时设置：
+
+   - `HYDRADB_URI` — Bolt 地址，默认 `bolt://localhost:7687`
+   - `HYDRADB_TOKEN` — 必填的 bearer token，作为 Bolt 密码发送
+   - `HYDRADB_DATABASE` — 图 id，默认 `default`（这是 HydraDB 的图 id，不是 Neo4j 的 `neo4j`）
+
+   本地服务使用固定的 `0.6.0` 镜像。在 Linux 上进程以 uid 10001 运行，启动前需要把数据目录和 token 文件的属主改成该用户。完整步骤见 [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker)。
+
+    ```bash
+    mkdir -p .hydradb/store
+    printf '%s\n' 'local-development-token-32-bytes' > .hydradb/auth-token
+    chmod 600 .hydradb/auth-token
+    docker run -d --name hydradb \
+      -p 127.0.0.1:7687:7687 -p 127.0.0.1:8443:8443 -p 127.0.0.1:9090:9090 \
+      -v "$PWD/.hydradb/store:/data" \
+      -v "$PWD/.hydradb/auth-token:/run/secrets/auth-token:ro" \
+      -e CLOUD_PROVIDER=local -e LOCAL_PATH=/data \
+      -e GRAPH_NAMESPACE=default -e GRAPH_ID=default \
+      -e GRAPH_CELL_ID=cell-0 -e GRAPH_CELLS=cell-0 -e GRAPH_NODE_ID=node-0 \
+      -e GRAPH_ADVERTISED_BOLT_ADDR=127.0.0.1:7687 \
+      -e GRAPH_BOLT_NODE_ADDRESSES=node-0=127.0.0.1:7687 \
+      -e GRAPH_AUTH_TOKEN_FILE=/run/secrets/auth-token -e GRAPH_ALLOW_PLAINTEXT=true \
+      ghcr.io/hydra-db/hydradb:0.6.0
+    ```
+
+   删除节点使用 `DETACH DELETE`。默认引擎和 `GRAPH_CYPHER_ENGINE=legacy` 接受这条语句；`GRAPH_CYPHER_ENGINE=datafusion` 会拒绝它。
 
 3. 生成数据
 
