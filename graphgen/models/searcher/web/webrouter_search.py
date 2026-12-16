@@ -1,7 +1,9 @@
 """
 To use WebRouter (https://github.com/Nimbleway/webrouter),
-install it with `pip install "webrouter>=0.17"`.
+install it with `pip install "webrouter>=0.17"` (Python 3.11 or newer).
 It searches the web with no API key; pass a backend name and its key to use a keyed backend.
+With no key, queries go to third-party services: Nimble first, then Tavily, You.com, Exa,
+Parallel and Keenable if the ones before fail. Name a provider to use only that one.
 """
 
 from fastapi import HTTPException
@@ -39,7 +41,7 @@ class WebRouterSearch:
             from web_router import WebRouter
         except ImportError as e:
             raise ImportError(
-                'WebRouterSearch needs webrouter: pip install "webrouter>=0.17"'
+                'WebRouterSearch needs webrouter (Python 3.11+): pip install "webrouter>=0.17"'
             ) from e
 
         try:
