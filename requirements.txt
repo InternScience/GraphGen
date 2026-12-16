@@ -22,7 +22,8 @@ trafilatura
 aiohttp
 socksio
 ray[default]==2.53.0
-pyarrow
+# pyarrow 26 needs NumPy 2, but graspologic needs NumPy below 2
+pyarrow<26
 
 leidenalg
 igraph
