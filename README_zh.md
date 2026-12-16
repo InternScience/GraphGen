@@ -121,7 +121,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 
 | 推理服务器                                                                    | API 服务器                                                                        | 推理客户端                                                      | 输入文件格式                                                                                                                                                                                                                                                   | 数据模态          | 输出数据类型                                          |
 |--------------------------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------|-------------------------------------------------|
-| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | 文件(CSV, JSON, JSONL, PDF, TXT等)<br>数据库([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>搜索引擎([![bing-icon]Bing][bing], [![google-icon]Google][google])<br>知识图谱([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
+| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | 文件(CSV, JSON, JSONL, PDF, TXT等)<br>数据库([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>搜索引擎([WebRouter][webrouter])<br>知识图谱([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
 
 <!-- links -->
 [hf]: https://huggingface.co/docs/transformers/index
@@ -135,8 +135,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 [ncbi]: https://www.ncbi.nlm.nih.gov/
 [rnacentral]: https://rnacentral.org/
 [wiki]: https://www.wikipedia.org/
-[bing]: https://www.bing.com/
-[google]: https://www.google.com
+[webrouter]: https://github.com/Nimbleway/webrouter
 
 
 <!-- icons -->
@@ -152,8 +151,6 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 [ncbi-icon]: https://www.google.com/s2/favicons?domain=https://www.ncbi.nlm.nih.gov/
 [rnacentral-icon]: https://www.google.com/s2/favicons?domain=https://rnacentral.org/
 [wiki-icon]: https://www.google.com/s2/favicons?domain=https://www.wikipedia.org/
-[bing-icon]: https://www.google.com/s2/favicons?domain=https://www.bing.com/
-[google-icon]: https://www.google.com/s2/favicons?domain=https://www.google.com
 
 
 ## 🚀 快速开始
