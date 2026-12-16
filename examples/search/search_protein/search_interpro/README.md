@@ -36,8 +36,7 @@ Or run directly with Python:
 
 ```bash
 python3 -m graphgen.run \
-  --config_file examples/search/search_interpro/search_interpro_config.yaml \
-  --output_dir cache/
+  --config_file examples/search/search_interpro/search_interpro_config.yaml
 ```
 
 ## Input Format
