@@ -203,7 +203,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
    uv pip install graphg
    ```
 
-2. Run in CLI
+2. Run in CLI with a pipeline config. You can start from [`aggregated_config.yaml`](examples/generate/generate_aggregated_qa/aggregated_config.yaml) and set `input_path` to your own files.
    ```bash
    SYNTHESIZER_MODEL=your_synthesizer_model_name \
    SYNTHESIZER_BASE_URL=your_base_url_for_synthesizer_model \
@@ -211,7 +211,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
    TRAINEE_MODEL=your_trainee_model_name \
    TRAINEE_BASE_URL=your_base_url_for_trainee_model \
    TRAINEE_API_KEY=your_api_key_for_trainee_model \
-   graphg --output_dir cache
+   graphg --config_file aggregated_config.yaml
    ```
 
 ### Run from Source
