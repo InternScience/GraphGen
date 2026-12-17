@@ -224,7 +224,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       TOKENIZER_MODEL=
       
       # LLM
-      # 支持不同的后端：http_api、openai_api、ollama_api、ollama、huggingface、tgi、sglang、tensorrt
+      # 支持不同的后端：http_api、openai_api、litellm_api、ollama_api、ollama、huggingface、tgi、sglang、tensorrt
       # Synthesizer 用于构建知识图谱并生成数据
       # Trainee 用于使用生成数据进行训练
 
@@ -252,6 +252,17 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       # SYNTHESIZER_BASE_URL=http://localhost:11434
       #
       # Note: TRAINEE with ollama_api backend is not supported yet as ollama_api does not support logprobs.
+
+      # # litellm_api (install with: pip install "graphg[litellm]")
+      # The model name starts with the provider: anthropic/..., gemini/..., bedrock/..., azure/...
+      # SYNTHESIZER_BACKEND=litellm_api
+      # SYNTHESIZER_MODEL=anthropic/claude-sonnet-4-5
+      # Leave the key empty to use the provider's own variable, e.g. ANTHROPIC_API_KEY.
+      # SYNTHESIZER_API_KEY=
+      #
+      # Note: TRAINEE needs a provider that returns logprobs, so Claude models cannot be used there.
+      # Note: GRAPHGEN_DISABLE_THINKING has no effect with this backend.
+      # Note: LiteLLM downloads its model price list on import. Set LITELLM_LOCAL_MODEL_COST_MAP=True to use the bundled copy.
       
       # # huggingface
       # SYNTHESIZER_BACKEND=huggingface

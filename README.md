@@ -224,7 +224,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       TOKENIZER_MODEL=
       
       # LLM
-      # Support different backends: http_api, openai_api, ollama_api, ollama, huggingface, tgi, sglang, tensorrt
+      # Support different backends: http_api, openai_api, litellm_api, ollama_api, ollama, huggingface, tgi, sglang, tensorrt
       # Synthesizer is the model used to construct KG and generate data
       # Trainee is the model used to train with the generated data
 
@@ -252,6 +252,17 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       # SYNTHESIZER_BASE_URL=http://localhost:11434
       #
       # Note: TRAINEE with ollama_api backend is not supported yet as ollama_api does not support logprobs.
+
+      # # litellm_api (install with: pip install "graphg[litellm]")
+      # The model name starts with the provider: anthropic/..., gemini/..., bedrock/..., azure/...
+      # SYNTHESIZER_BACKEND=litellm_api
+      # SYNTHESIZER_MODEL=anthropic/claude-sonnet-4-5
+      # Leave the key empty to use the provider's own variable, e.g. ANTHROPIC_API_KEY.
+      # SYNTHESIZER_API_KEY=
+      #
+      # Note: TRAINEE needs a provider that returns logprobs, so Claude models cannot be used there.
+      # Note: GRAPHGEN_DISABLE_THINKING has no effect with this backend.
+      # Note: LiteLLM downloads its model price list on import. Set LITELLM_LOCAL_MODEL_COST_MAP=True to use the bundled copy.
       
       # # huggingface
       # SYNTHESIZER_BACKEND=huggingface
