@@ -1,4 +1,5 @@
 import math
+import os
 from typing import Any, Dict, List, Optional
 
 from tenacity import (
@@ -11,6 +12,7 @@ from tenacity import (
 from graphgen.bases.base_llm_wrapper import BaseLLMWrapper
 from graphgen.bases.datatypes import Token
 from graphgen.models.llm.limitter import RPM, TPM
+from graphgen.utils import logger
 
 _TRANSIENT_ERRORS = (
     "RateLimitError",
@@ -69,6 +71,8 @@ class LiteLLMClient(BaseLLMWrapper):
     model prefix (e.g. ``anthropic/claude-sonnet-4-5``, ``vertex_ai/gemini-2.5-flash``,
     ``bedrock/...``, ``azure/...``, ``ollama/...``). Provider credentials are read
     from that provider's own environment variables unless ``api_key`` is set.
+
+    ``GRAPHGEN_DISABLE_THINKING`` is not supported by this backend.
     """
 
     def __init__(
@@ -117,10 +121,13 @@ class LiteLLMClient(BaseLLMWrapper):
         kwargs: Dict[str, Any] = {
             "model": self.model,
             "temperature": self.temperature,
-            "top_p": self.top_p,
             "max_tokens": self.max_tokens,
             "drop_params": self.drop_params,
         }
+        # Some Claude models reject temperature and top_p in the same request,
+        # and drop_params does not remove either, so send only temperature.
+        if "claude" not in self.model.lower():
+            kwargs["top_p"] = self.top_p
         if self.api_key:
             kwargs["api_key"] = self.api_key
         if self.base_url:
@@ -190,21 +197,40 @@ class LiteLLMClient(BaseLLMWrapper):
             prompt_tokens += len(self.tokenizer.encode(message["content"]))
         estimated_tokens = prompt_tokens + kwargs["max_tokens"]
 
-        if self.request_limit:
-            await self.rpm.wait(silent=True)
-            await self.tpm.wait(estimated_tokens, silent=True)
+        # Bounded retry on empty responses, as in OpenAIClient.
+        try:
+            empty_retries = max(0, int(os.environ.get("GRAPHGEN_EMPTY_RETRY", "0")))
+        except ValueError:
+            empty_retries = 0
 
-        completion = await self._litellm.acompletion(**kwargs)
-        usage = getattr(completion, "usage", None)
-        if usage is not None:
-            self.token_usage.append(
-                {
-                    "prompt_tokens": usage.prompt_tokens,
-                    "completion_tokens": usage.completion_tokens,
-                    "total_tokens": usage.total_tokens,
-                }
+        content = ""
+        for attempt in range(empty_retries + 1):
+            if self.request_limit:
+                await self.rpm.wait(silent=True)
+                await self.tpm.wait(estimated_tokens, silent=True)
+
+            completion = await self._litellm.acompletion(**kwargs)
+            usage = getattr(completion, "usage", None)
+            if usage is not None:
+                self.token_usage.append(
+                    {
+                        "prompt_tokens": usage.prompt_tokens,
+                        "completion_tokens": usage.completion_tokens,
+                        "total_tokens": usage.total_tokens,
+                    }
+                )
+            content = self.filter_think_tags(
+                completion.choices[0].message.content or ""
             )
-        return self.filter_think_tags(completion.choices[0].message.content or "")
+            if content.strip():
+                break
+            logger.warning(
+                "Empty LLM response (attempt %d/%d, model=%s)",
+                attempt + 1,
+                empty_retries + 1,
+                self.model,
+            )
+        return content
 
     async def generate_inputs_prob(
         self, text: str, history: Optional[List[str]] = None, **extra: Any

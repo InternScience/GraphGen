@@ -139,6 +139,41 @@ def test_think_tags_are_filtered(fake_litellm):
     assert asyncio.run(_client().generate_answer("hello")) == "final"
 
 
+@pytest.mark.parametrize(
+    "model, sends_top_p",
+    [
+        ("anthropic/claude-sonnet-4-5", False),
+        ("bedrock/anthropic.claude-sonnet-4-5-20250929-v1:0", False),
+        ("gemini/gemini-2.5-flash", True),
+        ("openai/gpt-4o-mini", True),
+    ],
+)
+def test_claude_gets_temperature_without_top_p(fake_litellm, model, sends_top_p):
+    asyncio.run(_client(model=model).generate_answer("hello"))
+
+    call = fake_litellm.calls[0]
+    assert "temperature" in call
+    assert ("top_p" in call) is sends_top_p
+
+
+def test_empty_response_is_retried(fake_litellm, monkeypatch):
+    monkeypatch.setenv("GRAPHGEN_EMPTY_RETRY", "2")
+    fake_litellm.outcomes = [_response(""), _response(None), _response("ok")]
+    client = _client()
+
+    assert asyncio.run(client.generate_answer("hello")) == "ok"
+    assert len(fake_litellm.calls) == 3
+    assert len(client.token_usage) == 3
+
+
+def test_empty_response_is_not_retried_by_default(fake_litellm, monkeypatch):
+    monkeypatch.delenv("GRAPHGEN_EMPTY_RETRY", raising=False)
+    fake_litellm.outcomes = [_response("")]
+
+    assert asyncio.run(_client().generate_answer("hello")) == ""
+    assert len(fake_litellm.calls) == 1
+
+
 def test_transient_errors_retry_and_others_do_not(fake_litellm):
     transient = type(
         "RateLimitError", (Exception,), {"__module__": "litellm.exceptions"}
