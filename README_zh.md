@@ -347,6 +347,12 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
     ```
 
 
+### 查看任务进度
+
+1. 在 GraphGen 运行期间，从启动日志中找到 `Ray Dashboard URL:`，并在浏览器中打开该地址。如果日志只显示主机名和端口，请加上 `http://`（例如 `http://127.0.0.1:8265`）。
+2. 在 Dashboard 中打开 **Jobs**，选择本次运行对应的任务。如果有多个任务，可根据启动时间确认。
+3. 在任务详情页展开 **Ray Data Overview**，查看各数据集的执行状态和数据块进度。数据集开始执行后才会显示此区域。
+
 ## 🏗️ 系统架构
 参阅 deepwiki 的[分析](https://deepwiki.com/open-sciencelab/GraphGen)了解 GraphGen 系统、架构与核心功能的技术概览。
 
