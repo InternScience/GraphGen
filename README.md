@@ -346,6 +346,12 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
     ```
 
 
+### Monitor job progress
+
+1. With GraphGen still running, find `Ray Dashboard URL:` in the startup log. Open that address in a browser. If the log shows only a host and port, add `http://` (for example, `http://127.0.0.1:8265`).
+2. In the dashboard, open **Jobs** and select the entry for the current run. Use its start time to identify it if there are several jobs.
+3. In the job details, expand **Ray Data Overview** to see each dataset's execution state and block progress. The section appears once a dataset starts executing.
+
 ## 🏗️ System Architecture
 
 See [analysis](https://deepwiki.com/open-sciencelab/GraphGen) by deepwiki for a technical overview of the GraphGen system, its architecture, and core functionalities. 
