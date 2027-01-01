@@ -24,6 +24,20 @@ webrouter_params:
   num_results: 5
 ```
 
+## Use SearchApi instead
+
+[SearchApi](https://www.searchapi.io/docs/google) returns Google results, needs a key and no extra package. Set `SEARCHAPI_API_KEY` in your `.env` file, then replace `data_source` and `webrouter_params` in `search_web_config.yaml`:
+
+```yaml
+data_source: searchapi
+searchapi_params:
+  num_results: 5 # up to 10
+```
+
+The key can also go in `searchapi_params` as `api_key`, which wins over the variable. Each run saves a copy of its config in the output folder, and that copy would include the key.
+
+Each query is one search on your SearchApi account. Some links are `google.com` redirects, so every result also has a `domain` field with the site Google shows, and a `date` when there is one.
+
 ## Output
 
 Each query gives up to `num_results` results. `content` holds the title and the snippet, not the full page, and `link` holds the page URL.
