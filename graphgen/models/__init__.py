@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from .searcher.db.rnacentral_searcher import RNACentralSearch
     from .searcher.db.uniprot_searcher import UniProtSearch
     from .searcher.kg.wiki_search import WikiSearch
+    from .searcher.web.searchapi_search import SearchApiSearch
     from .searcher.web.webrouter_search import WebRouterSearch
     from .splitter import ChineseRecursiveTextSplitter, RecursiveCharacterSplitter
     from .tokenizer import Tokenizer
@@ -109,6 +110,7 @@ _import_map = {
     "RNACentralSearch": ".searcher.db.rnacentral_searcher",
     "UniProtSearch": ".searcher.db.uniprot_searcher",
     "WikiSearch": ".searcher.kg.wiki_search",
+    "SearchApiSearch": ".searcher.web.searchapi_search",
     "WebRouterSearch": ".searcher.web.webrouter_search",
     # Splitter
     "ChineseRecursiveTextSplitter": ".splitter",

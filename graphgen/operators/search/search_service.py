@@ -13,7 +13,7 @@ class SearchService(BaseOperator):
     """
     Service class for performing searches across multiple data sources.
     Provides search functionality for UniProt, NCBI, RNAcentral and InterPro databases,
-    and for the web through WebRouter.
+    and for the web through WebRouter or SearchApi.
     """
 
     def __init__(
@@ -71,6 +71,12 @@ class SearchService(BaseOperator):
             params = dict(self.kwargs.get("webrouter_params", {}))
             self.search_params = {"num_results": params.pop("num_results", 5)}
             self.searcher = WebRouterSearch(**params)
+        elif self.data_source == "searchapi":
+            from graphgen.models import SearchApiSearch
+
+            params = dict(self.kwargs.get("searchapi_params", {}))
+            self.search_params = {"num_results": params.pop("num_results", 5)}
+            self.searcher = SearchApiSearch(**params)
         else:
             logger.error(f"Unknown data source: {self.data_source}")
 

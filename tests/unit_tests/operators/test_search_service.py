@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 
 import pytest
 
@@ -99,3 +100,69 @@ def test_database_search_still_gives_one_result_per_seed(make_service, monkeypat
     assert results[0]["id"] == "first"
     assert results[0]["data_source"] == "uniprot"
     assert meta_updates == {"read-1": [results[0]["_trace_id"]]}
+
+
+@pytest.fixture(name="searchapi")
+def fixture_searchapi(monkeypatch):
+    """Answers the HTTP calls of the real SearchApiSearch."""
+    module = importlib.import_module("graphgen.models.searcher.web.searchapi_search")
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, query):
+            self.status_code = 429 if query == "broken" else 200
+            image = "data:image/png;base64,iVBORw0KGgo="
+            rows = [
+                {
+                    "title": f"{query} {i}",
+                    "link": f"https://example.com/{i}",
+                    "snippet": "text",
+                    "favicon": image,
+                    "thumbnail": image,
+                }
+                for i in range(10)
+            ]
+            self.body = json.dumps({"organic_results": rows}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def iter_content(self, _size):
+            return [self.body]
+
+    def fake_get(_url, **kwargs):
+        calls.append(kwargs)
+        return FakeResponse(kwargs["params"]["q"])
+
+    monkeypatch.setattr(module.requests, "get", fake_get)
+    monkeypatch.delenv("SEARCHAPI_API_KEY", raising=False)
+    return calls
+
+
+def test_searchapi_results_reach_the_next_step(make_service, searchapi, monkeypatch):
+    monkeypatch.setenv("SEARCHAPI_API_KEY", "env-key")
+    service = make_service(data_source="searchapi", searchapi_params={"num_results": 2})
+    broken = {"_trace_id": "read-3", "type": "text", "content": "broken"}
+
+    results, meta_updates = service.process([broken, *SEEDS])
+
+    assert [r["content"] for r in results] == [
+        "first 0\ntext",
+        "first 1\ntext",
+        "second 0\ntext",
+        "second 1\ntext",
+    ]
+    assert all(r["data_source"] == "searchapi" for r in results)
+    assert list(meta_updates) == ["read-1", "read-2"]
+    assert "data:image" not in json.dumps(results)
+    assert {c["headers"]["Authorization"] for c in searchapi} == {"Bearer env-key"}
+
+
+def test_searchapi_without_a_key_stops_the_step(make_service, searchapi):
+    with pytest.raises(ValueError, match="SEARCHAPI_API_KEY"):
+        make_service(data_source="searchapi").process(SEEDS)
+
+    assert not searchapi
