@@ -68,6 +68,12 @@ class BaseGenerator(ABC):
     ) -> dict[str, Any]:
         question = result.get("question", "")
         answer = result.get("answer", "")
+        if not answer and result.get("answers"):
+            answers = result["answers"]
+            if isinstance(answers, (list, tuple)):
+                answer = ", ".join(str(item) for item in answers)
+            else:
+                answer = str(answers)
         if "options" in result and result["options"]:
             options = result["options"]
             options_str = "\n".join(
