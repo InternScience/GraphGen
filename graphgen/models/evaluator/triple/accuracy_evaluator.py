@@ -1,5 +1,4 @@
 import json
-import re
 from typing import Any, Dict
 
 from graphgen.bases import BaseLLMWrapper, BaseTripleEvaluator
@@ -21,6 +20,50 @@ class AccuracyEvaluator(BaseTripleEvaluator):
     ):
         self.llm_client = llm_client
 
+    @staticmethod
+    def _default_evaluation() -> Dict[str, Any]:
+        return {
+            "accuracy": 0.0,
+            "completeness": 0.0,
+            "precision": 0.0,
+            "overall_score": 0.0,
+            "accuracy_reasoning": "Failed to parse LLM response",
+            "completeness_reasoning": "",
+            "precision_reasoning": "",
+            "issues": ["LLM response parsing failed"],
+        }
+
+    @classmethod
+    def _parse_evaluation_response(cls, response: Any) -> Dict[str, Any]:
+        if not isinstance(response, str) or not response.strip():
+            logger.warning("Failed to parse LLM response.")
+            return cls._default_evaluation()
+
+        text = response.strip()
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+        decoder = json.JSONDecoder()
+        idx = 0
+        while idx < len(text):
+            brace_idx = text.find("{", idx)
+            if brace_idx == -1:
+                break
+            try:
+                parsed, end_idx = decoder.raw_decode(text, brace_idx)
+                if isinstance(parsed, dict):
+                    return parsed
+                idx = end_idx
+            except json.JSONDecodeError:
+                idx = brace_idx + 1
+
+        logger.warning("Failed to parse LLM response.")
+        return cls._default_evaluation()
+
     async def evaluate(self, unit: tuple) -> Dict[str, Any]:
         """Evaluate entity and relation extraction quality using LLM-as-a-Judge.
 
@@ -37,28 +80,7 @@ class AccuracyEvaluator(BaseTripleEvaluator):
         )
 
         response = await self.llm_client.generate_answer(prompt)
-
-        # Try to parse JSON response
-        try:
-            node_evaluation_result = json.loads(response)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks or other formats
-            json_match = re.search(r"\{.*\}", response, re.DOTALL)
-            if json_match:
-                node_evaluation_result = json.loads(json_match.group(0))
-            else:
-                logger.warning("Failed to parse LLM response.")
-                # default evaluation
-                node_evaluation_result = {
-                    "accuracy": 0.0,
-                    "completeness": 0.0,
-                    "precision": 0.0,
-                    "overall_score": 0.0,
-                    "accuracy_reasoning": "Failed to parse LLM response",
-                    "completeness_reasoning": "",
-                    "precision_reasoning": "",
-                    "issues": ["LLM response parsing failed"],
-                }
+        node_evaluation_result = self._parse_evaluation_response(response)
 
         # edge
         prompt = ACCURACY_EVALUATION_PROMPT[lang]["RELATION"].format(
@@ -66,27 +88,7 @@ class AccuracyEvaluator(BaseTripleEvaluator):
             extracted_relations=json.dumps(edges, ensure_ascii=False, indent=2),
         )
         response = await self.llm_client.generate_answer(prompt)
-        # Try to parse JSON response
-        try:
-            edge_evaluation_result = json.loads(response)
-        except json.JSONDecodeError:
-            # Try to extract JSON from markdown code blocks or other formats
-            json_match = re.search(r"\{.*\}", response, re.DOTALL)
-            if json_match:
-                edge_evaluation_result = json.loads(json_match.group(0))
-            else:
-                logger.warning("Failed to parse LLM response.")
-                # default evaluation
-                edge_evaluation_result = {
-                    "accuracy": 0.0,
-                    "completeness": 0.0,
-                    "precision": 0.0,
-                    "overall_score": 0.0,
-                    "accuracy_reasoning": "Failed to parse LLM response",
-                    "completeness_reasoning": "",
-                    "precision_reasoning": "",
-                    "issues": ["LLM response parsing failed"],
-                }
+        edge_evaluation_result = self._parse_evaluation_response(response)
 
         return {
             "entity_accuracy": node_evaluation_result,
