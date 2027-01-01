@@ -29,12 +29,16 @@ class NetworkXStorage(BaseGraphStorage):
 
         graph = self._graph
 
-        if undirected and graph.is_directed():
-            graph = graph.to_undirected()
+        if graph.is_directed():
+            if undirected:
+                graph = graph.to_undirected()
+                components = nx.connected_components(graph)
+            else:
+                components = nx.weakly_connected_components(graph)
+        else:
+            components = nx.connected_components(graph)
 
-        return [
-            set(str(node) for node in comp) for comp in nx.connected_components(graph)
-        ]
+        return [set(str(node) for node in comp) for comp in components]
 
     @staticmethod
     def load_nx_graph(file_name) -> Optional["nx.Graph"]:
