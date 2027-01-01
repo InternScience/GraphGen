@@ -96,7 +96,7 @@ class OpenAIClient(BaseLLMWrapper):
             "top_p": self.top_p,
             "max_tokens": self.max_tokens,
         }
-        if self.seed:
+        if self.seed is not None:
             kwargs["seed"] = self.seed
         if self.json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -104,11 +104,10 @@ class OpenAIClient(BaseLLMWrapper):
         messages = []
         if self.system_prompt:
             messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": text})
-
         if history:
             assert len(history) % 2 == 0, "History should have even number of elements."
-            messages = history + messages
+            messages.extend(history)
+        messages.append({"role": "user", "content": text})
 
         # Optional deterministic assistant prefill for strict-prompt backends
         # that occasionally emit EOS as the first token.
@@ -197,15 +196,17 @@ class OpenAIClient(BaseLLMWrapper):
             completion = await self.client.chat.completions.create(  # pylint: disable=E1125
                 model=self.model, **kwargs
             )
-            if hasattr(completion, "usage"):
+            usage = getattr(completion, "usage", None)
+            if usage is not None:
                 self.token_usage.append(
                     {
-                        "prompt_tokens": completion.usage.prompt_tokens,
-                        "completion_tokens": completion.usage.completion_tokens,
-                        "total_tokens": completion.usage.total_tokens,
+                        "prompt_tokens": usage.prompt_tokens,
+                        "completion_tokens": usage.completion_tokens,
+                        "total_tokens": usage.total_tokens,
                     }
                 )
-            content = self.filter_think_tags(completion.choices[0].message.content)
+            message_content = completion.choices[0].message.content or ""
+            content = self.filter_think_tags(message_content)
             if content.strip():
                 break
             logger.warning(

@@ -126,3 +126,61 @@ def test_disable_thinking_env_gates_extra_body(monkeypatch):
     calls = _stub_completions(client, ["yes"])
     asyncio.run(client.generate_topk_per_token("hello"))
     assert "extra_body" not in calls["kwargs"][0]
+
+
+def test_system_prompt_precedes_history_and_prefill(monkeypatch):
+    client = _client(monkeypatch, system_prompt="be concise")
+    calls = _stub_completions(client, ["ok"])
+    history = [
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "a1"},
+    ]
+    asyncio.run(client.generate_answer("q2", history=history, assistant_prefill="{"))
+    assert calls["kwargs"][0]["messages"] == [
+        {"role": "system", "content": "be concise"},
+        {"role": "user", "content": "q1"},
+        {"role": "assistant", "content": "a1"},
+        {"role": "user", "content": "q2"},
+        {"role": "assistant", "content": "{"},
+    ]
+
+
+def test_seed_zero_is_preserved(monkeypatch):
+    client = _client(monkeypatch, seed=0)
+    calls = _stub_completions(client, ["ok"])
+    asyncio.run(client.generate_answer("hello"))
+    assert calls["kwargs"][0]["seed"] == 0
+
+
+def test_null_usage_and_content_do_not_crash(monkeypatch):
+    client = _client(monkeypatch)
+
+    class _Choice:
+        message = type("_Msg", (), {"content": None})()
+
+    class _Completion:
+        usage = None
+        choices = [_Choice()]
+
+    async def _create(**kwargs):
+        return _Completion()
+
+    client.client = type(
+        "_StubClient",
+        (),
+        {
+            "chat": type(
+                "_StubChat",
+                (),
+                {
+                    "completions": type(
+                        "_StubCompletions", (), {"create": staticmethod(_create)}
+                    )()
+                },
+            )()
+        },
+    )()
+
+    result = asyncio.run(client.generate_answer("hello"))
+    assert result == ""
+    assert client.token_usage == []
