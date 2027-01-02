@@ -28,6 +28,7 @@ def build_mm_kg(
         desc="[2/4] Extracting entities and relationships from multi-modal chunks",
         unit="chunk",
     )
+    results = [res for res in results if res]
 
     nodes = defaultdict(list)
     edges = defaultdict(list)
