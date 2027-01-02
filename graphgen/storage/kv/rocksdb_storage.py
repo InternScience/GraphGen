@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Set
 
 # rocksdict is a lightweight C wrapper around RocksDB for Python, pylint may not recognize it
 # pylint: disable=no-name-in-module
-from rocksdict import Rdict
+from rocksdict import Rdict, WriteBatch
 
 from graphgen.bases.base_storage import BaseKVStorage
 
@@ -41,17 +41,18 @@ class RocksDBKVStorage(BaseKVStorage):
         return self._db.get(id, None)
 
     def get_by_ids(self, ids: List[str], fields: List[str] = None) -> List[Any]:
+        get_item = self._db.get
+        if fields is None:
+            return [get_item(index, None) for index in ids]
+
+        fields_set = set(fields)
         result = []
         for index in ids:
-            item = self._db.get(index, None)
+            item = get_item(index, None)
             if item is None:
                 result.append(None)
-                continue
-
-            if fields is None:
-                result.append(item)
             else:
-                result.append({k: v for k, v in item.items() if k in fields})
+                result.append({k: item[k] for k in fields_set if k in item})
         return result
 
     def get_all(self) -> Dict[str, Dict]:
@@ -61,26 +62,35 @@ class RocksDBKVStorage(BaseKVStorage):
         return {s for s in data if s not in self._db}
 
     def upsert(self, data: Dict[str, Any]):
+        if not data:
+            return {}
         left_data = {}
+        batch = WriteBatch()
         for k, v in data.items():
             if k not in self._db:
                 left_data[k] = v
+                batch[k] = v
 
         if left_data:
-            for k, v in left_data.items():
-                self._db[k] = v
-            # if left_data is very large, it is recommended to use self._db.write_batch() for optimization
+            self._db.write(batch)
 
         return left_data
 
     def update(self, data: Dict[str, Any]):
+        if not data:
+            return
+        batch = WriteBatch()
         for k, v in data.items():
-            self._db[k] = v
+            batch[k] = v
+        self._db.write(batch)
 
     def delete(self, ids: List[str]):
+        if not ids:
+            return
+        batch = WriteBatch()
         for _id in ids:
-            if _id in self._db:
-                del self._db[_id]
+            batch.delete(_id)
+        self._db.write(batch)
 
     def drop(self):
         self._db.close()
