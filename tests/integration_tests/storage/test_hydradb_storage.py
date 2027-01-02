@@ -85,6 +85,56 @@ def test_inbound_degree_counts_the_anchored_target(storage):
     assert set(storage.get_neighbors("A")) == {"B", "C"}
 
 
+def test_working_dirs_do_not_share_reads_writes_or_clear(tmp_path):
+    left_dir = tmp_path / "project-a"
+    right_dir = tmp_path / "project-b"
+    left_dir.mkdir()
+    right_dir.mkdir()
+    left = HydraDBStorage(working_dir=str(left_dir), namespace="graph")
+    right = HydraDBStorage(working_dir=str(right_dir), namespace="graph")
+    reopened = None
+    try:
+        left.upsert_node("Apple", {"side": "left"})
+        left.upsert_node("OnlyLeft", {})
+        left.upsert_edge("Apple", "OnlyLeft", {"w": 1})
+        right.upsert_node("Apple", {"side": "right"})
+        right.upsert_node("OnlyRight", {})
+        right.upsert_edge("Apple", "OnlyRight", {"w": 2})
+
+        assert left.get_node("Apple") == {"side": "left"}
+        assert right.get_node("Apple") == {"side": "right"}
+        assert left.has_node("OnlyLeft") is True
+        assert right.has_node("OnlyLeft") is False
+        assert left.has_node("OnlyRight") is False
+        assert right.has_node("OnlyRight") is True
+        assert left.has_edge("Apple", "OnlyLeft") is True
+        assert right.has_edge("Apple", "OnlyLeft") is False
+        assert left.get_edge("Apple", "OnlyLeft") == {"w": 1}
+        assert right.get_edge("Apple", "OnlyRight") == {"w": 2}
+
+        right.clear()
+        assert right.get_node_count() == 0
+        assert right.get_edge_count() == 0
+        assert left.get_node("Apple") == {"side": "left"}
+        assert left.has_edge("Apple", "OnlyLeft") is True
+        assert left.get_node_count() == 2
+        assert left.get_edge_count() == 1
+
+        left.close()
+        left = None
+        relative = os.path.relpath(left_dir)
+        reopened = HydraDBStorage(working_dir=relative, namespace="graph")
+        assert reopened.get_node("Apple") == {"side": "left"}
+        assert reopened.has_edge("Apple", "OnlyLeft") is True
+        assert reopened.get_node_count() == 2
+    finally:
+        for store in (left, right, reopened):
+            if store is None:
+                continue
+            store.clear()
+            store.close()
+
+
 def test_namespaces_do_not_collide_and_clear_is_local(storage):
     other_name = f"graphgen-it-{uuid.uuid4().hex}"
     other = HydraDBStorage(working_dir="cache", namespace=other_name)

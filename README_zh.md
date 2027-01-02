@@ -306,7 +306,9 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       # 其他设置...
     ```
 
-   `graph_backend` 可以是 `kuzu`（默认）、`networkx` 或 `hydradb`。`hydradb` 把图存在 [HydraDB](https://github.com/hydra-db/hydradb) 中。HydraDB 以 Elastic License 2.0 发布，属于 source-available 图数据库；它使用 Bolt 协议，并支持一部分 Cypher，因此 GraphGen 通过官方 Neo4j Python 驱动连接。默认后端仍然是 `kuzu`。
+   `graph_backend` 可以是 `kuzu`（默认）、`networkx` 或 `hydradb`。`hydradb` 把图存在 [HydraDB](https://github.com/hydra-db/hydradb) 中。HydraDB 以 Elastic License 2.0 发布，属于 source-available 图数据库；它使用 Bolt 协议，并支持一部分 Cypher，因此 GraphGen 通过官方 Neo4j Python 驱动连接。安装该驱动：`pip install graphg[hydradb]`（或 `uv pip install 'graphg[hydradb]'`）。默认后端仍然是 `kuzu`。
+
+   GraphGen 的图命名空间始终是 `graph`。HydraDB 会把绝对路径形式的 `working_dir` 并入该命名空间，因此同一台服务器上的两个项目各自保存自己的图。相对路径和对应的绝对路径会打开同一张图。
 
    当 `graph_backend` 为 `hydradb` 时设置：
 
@@ -314,7 +316,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
    - `HYDRADB_TOKEN` — 必填的 bearer token，作为 Bolt 密码发送
    - `HYDRADB_DATABASE` — 图 id，默认 `default`（这是 HydraDB 的图 id，不是 Neo4j 的 `neo4j`）
 
-   本地服务使用固定的 `0.6.0` 镜像。在 Linux 上进程以 uid 10001 运行，启动前需要把数据目录和 token 文件的属主改成该用户。完整步骤见 [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker)。
+   本地服务使用固定的 `0.6.0` 镜像。在 Linux 上进程以 uid 10001 运行，启动前需要把数据目录和 token 文件的属主改成该用户。HydraDB 服务镜像默认会发送匿名使用情况报告。下面的示例命令用 `GRAPH_USAGE_REPORT_ENABLED=false` 关闭这项报告。完整步骤见 [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker)。
 
     ```bash
     mkdir -p .hydradb/store
@@ -330,6 +332,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       -e GRAPH_ADVERTISED_BOLT_ADDR=127.0.0.1:7687 \
       -e GRAPH_BOLT_NODE_ADDRESSES=node-0=127.0.0.1:7687 \
       -e GRAPH_AUTH_TOKEN_FILE=/run/secrets/auth-token -e GRAPH_ALLOW_PLAINTEXT=true \
+      -e GRAPH_USAGE_REPORT_ENABLED=false \
       ghcr.io/hydra-db/hydradb:0.6.0
     ```
 

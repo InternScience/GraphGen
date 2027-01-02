@@ -4,11 +4,16 @@
 # pylint: disable=redefined-outer-name
 
 import hashlib
+import os
 
 import pytest
 
 from graphgen.storage.graph import hydradb_storage as backend
-from graphgen.storage.graph.hydradb_storage import CYPHER_STATEMENTS, HydraDBStorage
+from graphgen.storage.graph.hydradb_storage import (
+    CYPHER_STATEMENTS,
+    HydraDBStorage,
+    isolation_namespace,
+)
 
 _BANNED = (
     "RETURN *",
@@ -307,7 +312,7 @@ def test_node_key_is_deterministic_namespaced_and_63bit():
 def test_import_error_names_the_driver(monkeypatch):
     monkeypatch.setattr(backend, "GraphDatabase", None)
     monkeypatch.setenv("HYDRADB_TOKEN", "token")
-    with pytest.raises(ImportError, match="pip install neo4j"):
+    with pytest.raises(ImportError, match=r"graphg\[hydradb\]"):
         HydraDBStorage(working_dir="cache", namespace="graph")
 
 
@@ -376,9 +381,10 @@ def test_json_round_trip_and_idempotent_upsert(opened):
     ]
     assert len(upserts) == 2
     assert upserts[0]["id"] == upserts[1]["id"]
-    assert upserts[0]["id"] == HydraDBStorage.node_key("graph", "Apple")
+    expected_ns = isolation_namespace("cache", "graph")
+    assert upserts[0]["id"] == HydraDBStorage.node_key(expected_ns, "Apple")
     assert upserts[1]["node_id"] == "Apple"
-    assert upserts[1]["ns"] == "graph"
+    assert upserts[1]["ns"] == expected_ns
     assert "雪" in upserts[1]["data"]
     assert "\\u" not in upserts[1]["data"]
     assert store.get_node_count() == 1
@@ -452,6 +458,81 @@ def test_degrees_isolated_nodes_and_components(opened):
     assert {
         frozenset(item) for item in store.get_connected_components(undirected=False)
     } == expected
+
+
+def test_working_dir_isolation_and_clear(monkeypatch, tmp_path):
+    monkeypatch.setenv("HYDRADB_TOKEN", "token")
+    shared = FakeDriver()
+
+    class _GraphDatabase:
+        @staticmethod
+        def driver(uri, auth=None, **kwargs):
+            del uri, auth, kwargs
+            return shared
+
+    monkeypatch.setattr(backend, "GraphDatabase", _GraphDatabase)
+    left_dir = tmp_path / "project-a"
+    right_dir = tmp_path / "project-b"
+    left_dir.mkdir()
+    right_dir.mkdir()
+    left = HydraDBStorage(working_dir=str(left_dir), namespace="graph")
+    right = HydraDBStorage(working_dir=str(right_dir), namespace="graph")
+    try:
+        left.upsert_node("Apple", {"side": "left"})
+        left.upsert_node("OnlyLeft", {})
+        right.upsert_node("Apple", {"side": "right"})
+        assert left.get_node("Apple") == {"side": "left"}
+        assert right.get_node("Apple") == {"side": "right"}
+        assert left.has_node("OnlyLeft") is True
+        assert right.has_node("OnlyLeft") is False
+        assert left.get_node_count() == 2
+        assert right.get_node_count() == 1
+
+        right.clear()
+        assert right.get_node("Apple") is None
+        assert right.get_node_count() == 0
+        assert left.get_node("Apple") == {"side": "left"}
+        assert left.has_node("OnlyLeft") is True
+        assert left.get_node_count() == 2
+    finally:
+        left.close()
+        right.close()
+
+
+def test_relative_and_absolute_working_dir_share_namespace(monkeypatch, tmp_path):
+    monkeypatch.setenv("HYDRADB_TOKEN", "token")
+    shared = FakeDriver()
+
+    class _GraphDatabase:
+        @staticmethod
+        def driver(uri, auth=None, **kwargs):
+            del uri, auth, kwargs
+            return shared
+
+    monkeypatch.setattr(backend, "GraphDatabase", _GraphDatabase)
+    project = tmp_path / "project"
+    project.mkdir()
+    relative = os.path.relpath(project)
+    absolute = os.path.abspath(project)
+    messy = os.path.join(absolute, ".", "nested", "..")
+
+    assert isolation_namespace(relative, "graph") == isolation_namespace(
+        absolute, "graph"
+    )
+    assert isolation_namespace(messy, "graph") == isolation_namespace(absolute, "graph")
+
+    first = HydraDBStorage(working_dir=relative, namespace="graph")
+    try:
+        first.upsert_node("Apple", {"name": "雪"})
+        first.close()
+        reopened = HydraDBStorage(working_dir=absolute, namespace="graph")
+        try:
+            assert reopened.get_node("Apple") == {"name": "雪"}
+            assert reopened.get_node_count() == 1
+        finally:
+            reopened.close()
+    finally:
+        first.close()
 
 
 def test_namespace_isolation_and_clear(monkeypatch):

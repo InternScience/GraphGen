@@ -306,7 +306,9 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       # additional settings...
     ```
 
-   `graph_backend` accepts `kuzu` (the default), `networkx`, or `hydradb`. `hydradb` stores the graph in [HydraDB](https://github.com/hydra-db/hydradb), a source-available graph database under the Elastic License 2.0. It speaks the Bolt protocol and a subset of Cypher, so GraphGen talks to it with the official Neo4j Python driver. The default stays `kuzu`.
+   `graph_backend` accepts `kuzu` (the default), `networkx`, or `hydradb`. `hydradb` stores the graph in [HydraDB](https://github.com/hydra-db/hydradb), a source-available graph database under the Elastic License 2.0. It speaks the Bolt protocol and a subset of Cypher, so GraphGen talks to it with the official Neo4j Python driver. Install that driver with `pip install graphg[hydradb]` (or `uv pip install 'graphg[hydradb]'`). The default stays `kuzu`.
+
+   GraphGen always uses the graph namespace `graph`. HydraDB mixes the absolute `working_dir` into that namespace, so two projects on one server keep separate graphs. A relative path and the matching absolute path open the same graph.
 
    Set these variables when `graph_backend` is `hydradb`:
 
@@ -314,7 +316,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
    - `HYDRADB_TOKEN` — required bearer token, sent as the Bolt password
    - `HYDRADB_DATABASE` — graph id, default `default` (HydraDB's id, not Neo4j's `neo4j`)
 
-   A local server uses the pinned `0.6.0` image. On Linux the process runs as uid 10001, so change ownership of the store and the token file before starting it. The [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker) has the full recipe.
+   A local server uses the pinned `0.6.0` image. On Linux the process runs as uid 10001, so change ownership of the store and the token file before starting it. The HydraDB server image sends anonymous usage reports by default. The example command turns that off with `GRAPH_USAGE_REPORT_ENABLED=false`. The [HydraDB README](https://github.com/hydra-db/hydradb#run-with-docker) has the full recipe.
 
     ```bash
     mkdir -p .hydradb/store
@@ -330,6 +332,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       -e GRAPH_ADVERTISED_BOLT_ADDR=127.0.0.1:7687 \
       -e GRAPH_BOLT_NODE_ADDRESSES=node-0=127.0.0.1:7687 \
       -e GRAPH_AUTH_TOKEN_FILE=/run/secrets/auth-token -e GRAPH_ALLOW_PLAINTEXT=true \
+      -e GRAPH_USAGE_REPORT_ENABLED=false \
       ghcr.io/hydra-db/hydradb:0.6.0
     ```
 

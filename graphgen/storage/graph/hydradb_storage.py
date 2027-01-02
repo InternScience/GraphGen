@@ -5,12 +5,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set
 
-try:
-    from neo4j import GraphDatabase
-except ImportError:
-    GraphDatabase = None
-
 from graphgen.bases.base_storage import BaseGraphStorage
+
+# Filled on first HydraDB use. Tests patch this name to inject a fake driver
+# or to simulate a missing install. ``_DRIVER_UNSET`` means "not imported yet".
+_DRIVER_UNSET = object()
+GraphDatabase = _DRIVER_UNSET
 
 # Statements stay inside the Cypher subset shared by HydraDB's default
 # (experimental) engine and GRAPH_CYPHER_ENGINE=legacy. See
@@ -142,6 +142,38 @@ def _namespace_of(namespace: Optional[str]) -> str:
     return str(namespace)
 
 
+def isolation_namespace(working_dir: Optional[str], namespace: Optional[str]) -> str:
+    """Return the HydraDB namespace for one GraphGen project.
+
+    GraphGen always uses the graph namespace ``graph``. ``working_dir`` is
+    what separates projects, so the absolute, normalized path is mixed in.
+    Relative and absolute paths to the same directory produce the same value.
+    """
+
+    name = _namespace_of(namespace)
+    if not working_dir:
+        return name
+    root = os.path.normpath(os.path.abspath(working_dir))
+    if name:
+        return f"{root}\0{name}"
+    return root
+
+
+def _driver_class():
+    """Import the Neo4j driver on first use. Return None if it is missing."""
+
+    loaded = globals()["GraphDatabase"]
+    if loaded is not _DRIVER_UNSET:
+        return loaded
+    try:
+        from neo4j import GraphDatabase as imported
+    except ImportError:
+        globals()["GraphDatabase"] = None
+        return None
+    globals()["GraphDatabase"] = imported
+    return imported
+
+
 @dataclass
 class HydraDBStorage(BaseGraphStorage):
     """Graph storage backed by HydraDB over the Bolt protocol.
@@ -151,9 +183,11 @@ class HydraDBStorage(BaseGraphStorage):
     text in a ``data`` property. GraphGen string ids are kept on ``node_id``.
 
     HydraDB node ids are caller-supplied non-negative integers and ``id`` is
-    the upsert key. :meth:`node_key` hashes ``namespace`` and the string id
-    into a 63-bit integer. The namespace is also stored as ``ns`` and included
-    in every ``MATCH``, so two pipelines can share one database.
+    the upsert key. :meth:`node_key` hashes the isolation namespace and the
+    string id into a 63-bit integer. The isolation namespace is the absolute
+    ``working_dir`` plus GraphGen's ``namespace``, stored as ``ns`` and
+    included in every ``MATCH``. Two projects on one server stay apart even
+    when both use the namespace ``graph``.
 
     Writes use auto-commit ``session.run``. One session is kept open so the
     driver can pass bookmarks between statements. Do not wrap a multi-statement
@@ -179,9 +213,11 @@ class HydraDBStorage(BaseGraphStorage):
     _uri: str = _DEFAULT_URI
 
     def __post_init__(self):
-        if GraphDatabase is None:
+        driver_cls = _driver_class()
+        if driver_cls is None:
             raise ImportError(
-                "The neo4j driver is not installed. Install it with `pip install neo4j`."
+                "The neo4j driver is not installed. Install it with "
+                "`pip install graphg[hydradb]`."
             )
 
         token = os.environ.get("HYDRADB_TOKEN", "")
@@ -193,7 +229,7 @@ class HydraDBStorage(BaseGraphStorage):
 
         self._uri = os.environ.get("HYDRADB_URI") or _DEFAULT_URI
         self._database = os.environ.get("HYDRADB_DATABASE") or _DEFAULT_DATABASE
-        self._driver = GraphDatabase.driver(self._uri, auth=("graphgen", token.strip()))
+        self._driver = driver_cls.driver(self._uri, auth=("graphgen", token.strip()))
         self._session = self._driver.session(database=self._database)
         print(
             f"HydraDB storage ready for namespace {self._namespace()} "
@@ -213,16 +249,18 @@ class HydraDBStorage(BaseGraphStorage):
         return int.from_bytes(digest, "big") & _ID_MASK
 
     def _namespace(self) -> str:
-        return _namespace_of(self.namespace)
+        return isolation_namespace(self.working_dir, self.namespace)
 
     def _node_params(self, node_id: str) -> Dict[str, Any]:
-        return {"id": self.node_key(self.namespace, node_id), "ns": self._namespace()}
+        ns = self._namespace()
+        return {"id": self.node_key(ns, node_id), "ns": ns}
 
     def _edge_params(self, source_node_id: str, target_node_id: str) -> Dict[str, Any]:
+        ns = self._namespace()
         return {
-            "src": self.node_key(self.namespace, source_node_id),
-            "dst": self.node_key(self.namespace, target_node_id),
-            "ns": self._namespace(),
+            "src": self.node_key(ns, source_node_id),
+            "dst": self.node_key(ns, target_node_id),
+            "ns": ns,
         }
 
     def _run(
@@ -395,7 +433,7 @@ class HydraDBStorage(BaseGraphStorage):
         if json_data is None:
             return
         row = {
-            "id": self.node_key(self.namespace, node_id),
+            "id": self.node_key(self._namespace(), node_id),
             "node_id": node_id,
             "ns": self._namespace(),
             "data": json_data,

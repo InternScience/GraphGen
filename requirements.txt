@@ -31,7 +31,6 @@ python-louvain
 # storage
 rocksdict
 kuzu
-neo4j
 
 # KG
 rdflib
