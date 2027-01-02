@@ -2,7 +2,15 @@ import html
 import json
 import os
 import re
-from typing import Any
+import tempfile
+from typing import Any, Optional
+
+try:
+    import orjson
+except ImportError:  # pragma: no cover - stdlib json fallback
+    orjson = None
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def pack_history_conversations(*args: str):
@@ -30,7 +38,7 @@ def clean_str(input: Any) -> str:
 
     result = html.unescape(input.strip())
     # https://stackoverflow.com/questions/4324790/removing-control-characters-from-a-string-in-python
-    result = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", result)
+    result = _CONTROL_CHARS_RE.sub("", result)
     result = result.strip('"').strip("'")
     return result
 
@@ -83,12 +91,65 @@ async def handle_single_relationship_extraction(
 def load_json(file_name):
     if not os.path.exists(file_name):
         return None
+    if orjson is not None:
+        with open(file_name, "rb") as f:
+            raw = f.read()
+        try:
+            return orjson.loads(raw)
+        except orjson.JSONDecodeError:
+            return json.loads(raw.decode("utf-8-sig"))
     with open(file_name, encoding="utf-8") as f:
         return json.load(f)
 
 
-def write_json(json_obj, file_name):
-    if not os.path.exists(os.path.dirname(file_name)):
-        os.makedirs(os.path.dirname(file_name), exist_ok=True)
-    with open(file_name, "w", encoding="utf-8") as f:
-        json.dump(json_obj, f, indent=4, ensure_ascii=False)
+def _serialize_json(json_obj: Any, indent: Optional[int] = None) -> bytes:
+    if orjson is not None and indent in (None, 2):
+        option = 0
+        if indent == 2:
+            option |= orjson.OPT_INDENT_2
+        try:
+            return orjson.dumps(json_obj, option=option)
+        except (TypeError, orjson.JSONEncodeError):
+            try:
+                return orjson.dumps(json_obj, option=option | orjson.OPT_NON_STR_KEYS)
+            except (TypeError, orjson.JSONEncodeError):
+                pass
+    return json.dumps(json_obj, indent=indent, ensure_ascii=False).encode("utf-8")
+
+
+def write_json(
+    json_obj: Any,
+    file_name: str,
+    *,
+    indent: Optional[int] = None,
+    fsync: bool = True,
+) -> None:
+    abs_path = os.path.abspath(file_name)
+    parent = os.path.dirname(abs_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+
+    payload = _serialize_json(json_obj, indent=indent)
+    base_name = os.path.basename(abs_path) or "json"
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=parent,
+            prefix=f".{base_name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as f:
+            tmp_path = f.name
+            f.write(payload)
+            f.flush()
+            if fsync:
+                os.fsync(f.fileno())
+        os.replace(tmp_path, abs_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass

@@ -28,16 +28,56 @@ class JsonKVStorage(BaseKVStorage):
         return self._data.get(id, None)
 
     def get_by_ids(self, ids, fields=None) -> list:
+        data = self._data
         if fields is None:
-            return [self._data.get(id, None) for id in ids]
-        return [
-            (
-                {k: v for k, v in self._data[id].items() if k in fields}
-                if self._data.get(id, None)
+            return list(map(data.get, ids))
+
+        field_keys = tuple(dict.fromkeys(fields))
+        if not field_keys:
+            return [{} if data.get(i) is not None else None for i in ids]
+
+        if not isinstance(ids, (list, tuple)):
+            ids = list(ids)
+
+        if len(field_keys) == 1:
+            k0 = field_keys[0]
+            try:
+                return [
+                    {k0: row[k0]} if (row := data.get(i)) is not None else None
+                    for i in ids
+                ]
+            except KeyError:
+                return [
+                    (
+                        {k0: row[k0]}
+                        if (row := data.get(i)) is not None and k0 in row
+                        else ({} if row is not None else None)
+                    )
+                    for i in ids
+                ]
+
+        try:
+            return [
+                {k: row[k] for k in field_keys}
+                if (row := data.get(i)) is not None
                 else None
-            )
-            for id in ids
-        ]
+                for i in ids
+            ]
+        except KeyError:
+            field_set = set(field_keys)
+            n_fields = len(field_keys)
+            return [
+                (
+                    None
+                    if (row := data.get(i)) is None
+                    else (
+                        {k: row[k] for k in field_keys if k in row}
+                        if n_fields < len(row)
+                        else {k: v for k, v in row.items() if k in field_set}
+                    )
+                )
+                for i in ids
+            ]
 
     def get_all(self) -> dict[str, dict]:
         return self._data
@@ -46,19 +86,23 @@ class JsonKVStorage(BaseKVStorage):
         return {s for s in data if s not in self._data}
 
     def upsert(self, data: dict):
-        left_data = {k: v for k, v in data.items() if k not in self._data}
+        if not data:
+            return {}
+        current = self._data
+        left_data = {k: v for k, v in data.items() if k not in current}
         if left_data:
-            self._data.update(left_data)
+            current.update(left_data)
         return left_data
 
     def update(self, data: dict[str, T]):
+        current = self._data
         for k, v in data.items():
-            self._data[k] = v
+            current[k] = v
 
     def delete(self, ids: list[str]):
+        current = self._data
         for _id in ids:
-            if _id in self._data:
-                del self._data[_id]
+            current.pop(_id, None)
 
     def drop(self):
         if self._data:
