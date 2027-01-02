@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Dict, List, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 from graphgen.bases import BaseGraphStorage, BasePartitioner
 from graphgen.bases.datatypes import Community
@@ -46,14 +46,17 @@ class LeidenPartitioner(BasePartitioner):
         for n, cid in node2cid.items():
             cid2nodes[cid].append(n)
 
-        communities: List[Community] = []
-        for cid, nodes in cid2nodes.items():
-            node_set: Set[str] = set(nodes)
-            comm_edges: List[Tuple[str, str]] = [
-                (u, v) for u, v, _ in edges if u in node_set and v in node_set
-            ]
-            communities.append(Community(id=cid, nodes=nodes, edges=comm_edges))
-        return communities
+        cid2edges: Dict[int, List[Tuple[str, str]]] = defaultdict(list)
+        node2cid_get = node2cid.get
+        for u, v, _ in edges:
+            u_cid = node2cid_get(u)
+            if u_cid is not None and u_cid == node2cid_get(v):
+                cid2edges[u_cid].append((u, v))
+
+        return [
+            Community(id=cid, nodes=community_nodes, edges=cid2edges[cid])
+            for cid, community_nodes in cid2nodes.items()
+        ]
 
     @staticmethod
     def _run_leiden(
@@ -66,30 +69,47 @@ class LeidenPartitioner(BasePartitioner):
         from leidenalg import ModularityVertexPartition, find_partition
 
         # build igraph
-        ig_graph = ig.Graph.TupleList(((u, v) for u, v, _ in edges), directed=False)
+        ig_graph = ig.Graph.TupleList([(u, v) for u, v, _ in edges], directed=False)
 
         # remove isolated nodes
         ig_graph.delete_vertices(ig_graph.vs.select(_degree_eq=0))
+
+        if ig_graph.vcount() == 0:
+            return {}
 
         node2cid: Dict[str, int] = {}
         if use_lcc:
             lcc = ig_graph.components().giant()
             partition = find_partition(lcc, ModularityVertexPartition, seed=random_seed)
+            vertex_names = lcc.vs["name"]
             for part_id, cluster in enumerate(partition):
                 for v in cluster:
-                    node2cid[lcc.vs[v]["name"]] = part_id
-        else:
-            offset = 0
-            for component in ig_graph.components():
-                subgraph = ig_graph.induced_subgraph(component)
-                partition = find_partition(
-                    subgraph, ModularityVertexPartition, seed=random_seed
-                )
-                for part_id, cluster in enumerate(partition):
-                    for v in cluster:
-                        original_node = subgraph.vs[v]["name"]
-                        node2cid[original_node] = part_id + offset
-                offset += len(partition)
+                    node2cid[vertex_names[v]] = part_id
+            return node2cid
+
+        components = ig_graph.components()
+        if len(components) == 1:
+            partition = find_partition(
+                ig_graph, ModularityVertexPartition, seed=random_seed
+            )
+            vertex_names = ig_graph.vs["name"]
+            for part_id, cluster in enumerate(partition):
+                for v in cluster:
+                    node2cid[vertex_names[v]] = part_id
+            return node2cid
+
+        offset = 0
+        for component in components:
+            subgraph = ig_graph.induced_subgraph(component)
+            partition = find_partition(
+                subgraph, ModularityVertexPartition, seed=random_seed
+            )
+            vertex_names = subgraph.vs["name"]
+            for part_id, cluster in enumerate(partition):
+                cid = part_id + offset
+                for v in cluster:
+                    node2cid[vertex_names[v]] = cid
+            offset += len(partition)
         return node2cid
 
     @staticmethod
