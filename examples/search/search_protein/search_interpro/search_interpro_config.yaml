@@ -22,6 +22,6 @@ nodes:
       batch_size: 10
     save_output: true
     params:
-      data_source: interpro # data source for searcher, support: wikipedia, google, uniprot, ncbi, interpro
+      data_source: interpro # data source for searcher, support: uniprot, ncbi, rnacentral, interpro, webrouter
       interpro_params:
         api_timeout: 30 # Request timeout in seconds

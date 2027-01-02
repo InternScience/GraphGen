@@ -119,7 +119,7 @@ Users can flexibly configure according to the needs of synthetic data.
 
 | Inference Server                                                         | Api Server                                                                     | Inference Client                                           | Data Source                                                                                                                                                                                                                                                                           | Data Modal    | Data Type                                       |
 |--------------------------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------|-------------------------------------------------|
-| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | Files(CSV, JSON, PDF, TXT, etc.)<br>Databases([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>Search Engines([![bing-icon]Bing][bing], [![google-icon]Google][google])<br>Knowledge Graphs([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
+| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | Files(CSV, JSON, PDF, TXT, etc.)<br>Databases([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>Search Engines([WebRouter][webrouter])<br>Knowledge Graphs([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
 
 <!-- links -->
 [hf]: https://huggingface.co/docs/transformers/index
@@ -133,8 +133,7 @@ Users can flexibly configure according to the needs of synthetic data.
 [ncbi]: https://www.ncbi.nlm.nih.gov/
 [rnacentral]: https://rnacentral.org/
 [wiki]: https://www.wikipedia.org/
-[bing]: https://www.bing.com/
-[google]: https://www.google.com
+[webrouter]: https://github.com/Nimbleway/webrouter
 
 
 <!-- icons -->
@@ -150,8 +149,6 @@ Users can flexibly configure according to the needs of synthetic data.
 [ncbi-icon]: https://www.google.com/s2/favicons?domain=https://www.ncbi.nlm.nih.gov/
 [rnacentral-icon]: https://www.google.com/s2/favicons?domain=https://rnacentral.org/
 [wiki-icon]: https://www.google.com/s2/favicons?domain=https://www.wikipedia.org/
-[bing-icon]: https://www.google.com/s2/favicons?domain=https://www.bing.com/
-[google-icon]: https://www.google.com/s2/favicons?domain=https://www.google.com
 
 
 ## 🚀 Quick Start
@@ -203,7 +200,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
    uv pip install graphg
    ```
 
-2. Run in CLI
+2. Run in CLI with a pipeline config. You can start from [`aggregated_config.yaml`](examples/generate/generate_aggregated_qa/aggregated_config.yaml) and set `input_path` to your own files.
    ```bash
    SYNTHESIZER_MODEL=your_synthesizer_model_name \
    SYNTHESIZER_BASE_URL=your_base_url_for_synthesizer_model \
@@ -211,7 +208,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
    TRAINEE_MODEL=your_trainee_model_name \
    TRAINEE_BASE_URL=your_base_url_for_trainee_model \
    TRAINEE_API_KEY=your_api_key_for_trainee_model \
-   graphg --output_dir cache
+   graphg --config_file aggregated_config.yaml
    ```
 
 ### Run from Source
@@ -227,7 +224,7 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       TOKENIZER_MODEL=
       
       # LLM
-      # Support different backends: http_api, openai_api, ollama_api, ollama, huggingface, tgi, sglang, tensorrt
+      # Support different backends: http_api, openai_api, litellm_api, ollama_api, ollama, huggingface, tgi, sglang, tensorrt
       # Synthesizer is the model used to construct KG and generate data
       # Trainee is the model used to train with the generated data
 
@@ -255,6 +252,17 @@ For any questions, please check [FAQ](https://github.com/open-sciencelab/GraphGe
       # SYNTHESIZER_BASE_URL=http://localhost:11434
       #
       # Note: TRAINEE with ollama_api backend is not supported yet as ollama_api does not support logprobs.
+
+      # # litellm_api (install with: pip install "graphg[litellm]")
+      # The model name starts with the provider: anthropic/..., gemini/..., bedrock/..., azure/...
+      # SYNTHESIZER_BACKEND=litellm_api
+      # SYNTHESIZER_MODEL=anthropic/claude-sonnet-4-5
+      # Leave the key empty to use the provider's own variable, e.g. ANTHROPIC_API_KEY.
+      # SYNTHESIZER_API_KEY=
+      #
+      # Note: TRAINEE needs a provider that returns logprobs, so Claude models cannot be used there.
+      # Note: GRAPHGEN_DISABLE_THINKING has no effect with this backend.
+      # Note: LiteLLM downloads its model price list on import. Set LITELLM_LOCAL_MODEL_COST_MAP=True to use the bundled copy.
       
       # # huggingface
       # SYNTHESIZER_BACKEND=huggingface

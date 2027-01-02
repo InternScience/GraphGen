@@ -121,7 +121,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 
 | 推理服务器                                                                    | API 服务器                                                                        | 推理客户端                                                      | 输入文件格式                                                                                                                                                                                                                                                   | 数据模态          | 输出数据类型                                          |
 |--------------------------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------|-------------------------------------------------|
-| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | 文件(CSV, JSON, JSONL, PDF, TXT等)<br>数据库([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>搜索引擎([![bing-icon]Bing][bing], [![google-icon]Google][google])<br>知识图谱([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
+| [![hf-icon]HF][hf]<br>[![sg-icon]SGLang][sg]<br>[![vllm-icon]vllm][vllm] | [![sif-icon]Silicon][sif]<br>[![oai-icon]OpenAI][oai]<br>[![az-icon]Azure][az] | HTTP<br>[![ol-icon]Ollama][ol]<br>[![oai-icon]OpenAI][oai] | 文件(CSV, JSON, JSONL, PDF, TXT等)<br>数据库([![uniprot-icon]UniProt][uniprot], [![ncbi-icon]NCBI][ncbi], [![rnacentral-icon]RNAcentral][rnacentral])<br>搜索引擎([WebRouter][webrouter])<br>知识图谱([![wiki-icon]Wikipedia][wiki]) | TEXT<br>IMAGE | Aggregated<br>Atomic<br>CoT<br>Multi-hop<br>VQA |
 
 <!-- links -->
 [hf]: https://huggingface.co/docs/transformers/index
@@ -135,8 +135,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 [ncbi]: https://www.ncbi.nlm.nih.gov/
 [rnacentral]: https://rnacentral.org/
 [wiki]: https://www.wikipedia.org/
-[bing]: https://www.bing.com/
-[google]: https://www.google.com
+[webrouter]: https://github.com/Nimbleway/webrouter
 
 
 <!-- icons -->
@@ -152,8 +151,6 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
 [ncbi-icon]: https://www.google.com/s2/favicons?domain=https://www.ncbi.nlm.nih.gov/
 [rnacentral-icon]: https://www.google.com/s2/favicons?domain=https://rnacentral.org/
 [wiki-icon]: https://www.google.com/s2/favicons?domain=https://www.wikipedia.org/
-[bing-icon]: https://www.google.com/s2/favicons?domain=https://www.bing.com/
-[google-icon]: https://www.google.com/s2/favicons?domain=https://www.google.com
 
 
 ## 🚀 快速开始
@@ -203,7 +200,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
    uv pip install graphg
    ```
 
-2. CLI 运行
+2. 准备一个配置文件，然后用 CLI 运行。可以从 [`aggregated_config.yaml`](examples/generate/generate_aggregated_qa/aggregated_config.yaml) 改起，把 `input_path` 换成你自己的文件。
     ```bash
     SYNTHESIZER_MODEL=your_synthesizer_model_name \
     SYNTHESIZER_BASE_URL=your_base_url_for_synthesizer_model \
@@ -211,7 +208,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
     TRAINEE_MODEL=your_trainee_model_name \
     TRAINEE_BASE_URL=your_base_url_for_trainee_model \
     TRAINEE_API_KEY=your_api_key_for_trainee_model \
-    graphg --output_dir cache
+    graphg --config_file aggregated_config.yaml
     ```
 
 ### 源码运行
@@ -227,7 +224,7 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       TOKENIZER_MODEL=
       
       # LLM
-      # 支持不同的后端：http_api、openai_api、ollama_api、ollama、huggingface、tgi、sglang、tensorrt
+      # 支持不同的后端：http_api、openai_api、litellm_api、ollama_api、ollama、huggingface、tgi、sglang、tensorrt
       # Synthesizer 用于构建知识图谱并生成数据
       # Trainee 用于使用生成数据进行训练
 
@@ -255,6 +252,17 @@ GraphGen 首先根据源文本构建细粒度的知识图谱，然后利用期�
       # SYNTHESIZER_BASE_URL=http://localhost:11434
       #
       # Note: TRAINEE with ollama_api backend is not supported yet as ollama_api does not support logprobs.
+
+      # # litellm_api (install with: pip install "graphg[litellm]")
+      # The model name starts with the provider: anthropic/..., gemini/..., bedrock/..., azure/...
+      # SYNTHESIZER_BACKEND=litellm_api
+      # SYNTHESIZER_MODEL=anthropic/claude-sonnet-4-5
+      # Leave the key empty to use the provider's own variable, e.g. ANTHROPIC_API_KEY.
+      # SYNTHESIZER_API_KEY=
+      #
+      # Note: TRAINEE needs a provider that returns logprobs, so Claude models cannot be used there.
+      # Note: GRAPHGEN_DISABLE_THINKING has no effect with this backend.
+      # Note: LiteLLM downloads its model price list on import. Set LITELLM_LOCAL_MODEL_COST_MAP=True to use the bundled copy.
       
       # # huggingface
       # SYNTHESIZER_BACKEND=huggingface

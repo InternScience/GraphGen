@@ -33,6 +33,10 @@ class LLMServiceActor:
             from graphgen.models.llm.api.ollama_client import OllamaClient
 
             self.llm_instance = OllamaClient(**config)
+        elif backend == "litellm_api":
+            from graphgen.models.llm.api.litellm_client import LiteLLMClient
+
+            self.llm_instance = LiteLLMClient(**config)
         elif backend == "huggingface":
             from graphgen.models.llm.local.hf_wrapper import HuggingFaceWrapper
 
@@ -113,6 +117,7 @@ class LLMFactory:
     - http_api: HTTPClient
     - openai_api: OpenAIClient
     - ollama_api: OllamaClient
+    - litellm_api: LiteLLMClient
     - huggingface: HuggingFaceWrapper
     - sglang: SGLangWrapper
     """

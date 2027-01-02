@@ -1,7 +1,6 @@
 import argparse
 import os
 import time
-from importlib import resources
 
 import ray
 import yaml
@@ -33,10 +32,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--config_file",
-        help="Config parameters for GraphGen.",
-        default=resources.files("graphgen")
-        .joinpath("configs")
-        .joinpath("aggregated_config.yaml"),
+        help="Path to the YAML config of the pipeline, see examples/ for samples.",
+        required=True,
         type=str,
     )
 

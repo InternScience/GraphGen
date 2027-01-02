@@ -44,16 +44,21 @@ if __name__ == "__main__":
         long_description_content_type="text/markdown",
         author="open-sciencelab",
         author_email="open-sciencelab@pjlab.org.cn",
-        packages=find_packages(exclude=["models"]),
+        packages=find_packages(exclude=["models", "tests", "tests.*"]),
         package_data={
             "graphgen": [
-                "configs/*",
+                "resources/nltk_data/*/*/*",
+                "resources/nltk_data/*/*/*/*",
+                "templates/extraction/schemas/*.json",
                 "templates/profiles/*/*.json",
             ],
         },
         include_package_data=True,
         install_requires=install_packages,
-        extras_require={"hydradb": ["neo4j"]},
+        extras_require={
+            "litellm": ["litellm>=1.97.0,<1.106.0"],
+            "hydradb": ["neo4j"],
+        },
         classifiers=[
             "Programming Language :: Python :: 3.10",
             "Programming Language :: Python :: 3.11",
@@ -62,5 +67,5 @@ if __name__ == "__main__":
             "Intended Audience :: Education",
             "Intended Audience :: Science/Research",
         ],
-        entry_points={"console_scripts": ["graphg=graphgen.generate:main"]},
+        entry_points={"console_scripts": ["graphg=graphgen.run:main"]},
     )
