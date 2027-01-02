@@ -129,6 +129,7 @@ celerybeat.pid
 
 # Environments
 .env
+.hydradb/
 .venv
 env/
 venv/

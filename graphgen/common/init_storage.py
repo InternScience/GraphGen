@@ -68,6 +68,10 @@ class GraphStorageActor:
             from graphgen.storage import KuzuStorage
 
             self.graph = KuzuStorage(working_dir, namespace)
+        elif backend == "hydradb":
+            from graphgen.storage import HydraDBStorage
+
+            self.graph = HydraDBStorage(working_dir, namespace)
         else:
             raise ValueError(f"Unknown Graph backend: {backend}")
 
@@ -298,7 +302,7 @@ class StorageFactory:
             actor_name = f"Actor_KV_{namespace}"
             actor_class = KVStorageActor
             proxy_class = RemoteKVStorageProxy
-        elif backend in ["networkx", "kuzu"]:
+        elif backend in ["networkx", "kuzu", "hydradb"]:
             actor_name = f"Actor_Graph_{namespace}"
             actor_class = GraphStorageActor
             proxy_class = RemoteGraphStorageProxy

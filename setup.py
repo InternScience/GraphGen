@@ -55,7 +55,10 @@ if __name__ == "__main__":
         },
         include_package_data=True,
         install_requires=install_packages,
-        extras_require={"litellm": ["litellm>=1.97.0,<1.106.0"]},
+        extras_require={
+            "litellm": ["litellm>=1.97.0,<1.106.0"],
+            "hydradb": ["neo4j"],
+        },
         classifiers=[
             "Programming Language :: Python :: 3.10",
             "Programming Language :: Python :: 3.11",
