@@ -17,6 +17,7 @@ class PartitionService(BaseOperator):
         super().__init__(
             working_dir=working_dir, kv_backend=kv_backend, op_name="partition"
         )
+        self.graph_backend = graph_backend
         self.kg_instance: BaseGraphStorage = init_storage(
             backend=graph_backend,
             working_dir=working_dir,
@@ -31,9 +32,16 @@ class PartitionService(BaseOperator):
         self.method_params = partition_kwargs.get("method_params", {})
         if method == "event_join":
             self.method_params = dict(self.method_params)
-            self.method_params.setdefault("event_entity_type", partition_kwargs.get("event_entity_type", "EVENT"))
-            self.method_params.setdefault("anchor_attribute", partition_kwargs.get("anchor_attribute", "anchor"))
-            self.method_params.setdefault("require_same_anchor", partition_kwargs.get("require_same_anchor", False))
+            self.method_params.setdefault(
+                "event_entity_type", partition_kwargs.get("event_entity_type", "EVENT")
+            )
+            self.method_params.setdefault(
+                "anchor_attribute", partition_kwargs.get("anchor_attribute", "anchor")
+            )
+            self.method_params.setdefault(
+                "require_same_anchor",
+                partition_kwargs.get("require_same_anchor", False),
+            )
 
         if method == "bfs":
             from graphgen.models import BFSPartitioner
@@ -85,12 +93,16 @@ class PartitionService(BaseOperator):
         communities: Iterable = self.partitioner.partition(
             g=self.kg_instance, **self.method_params
         )
+        batches = self.partitioner.communities2batches(
+            communities,
+            g=self.kg_instance,
+            batch_fetch=self.graph_backend != "networkx",
+        )
 
         def generator():
             count = 0
-            for community in communities:
+            for b in batches:
                 count += 1
-                b = self.partitioner.community2batch(community, g=self.kg_instance)
 
                 result = {
                     "nodes": b[0],
