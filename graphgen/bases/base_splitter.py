@@ -1,10 +1,17 @@
 import copy
 import re
 from abc import ABC, abstractmethod
-from typing import Callable, Iterable, List, Literal, Optional, Union
+from collections import deque
+from functools import lru_cache
+from typing import Callable, Iterable, List, Literal, Optional, Pattern, Tuple, Union
 
 from graphgen.bases.datatypes import Chunk
 from graphgen.utils.log import logger
+
+
+@lru_cache(maxsize=256)
+def _compile_regex(pattern: str) -> Pattern[str]:
+    return re.compile(pattern)
 
 
 class BaseSplitter(ABC):
@@ -57,7 +64,7 @@ class BaseSplitter(ABC):
                 chunks.append(new_chunk)
         return chunks
 
-    def _join_chunks(self, chunks: List[str], separator: str) -> Optional[str]:
+    def _join_chunks(self, chunks: Iterable[str], separator: str) -> Optional[str]:
         text = separator.join(chunks)
         if self.strip_whitespace:
             text = text.strip()
@@ -65,47 +72,132 @@ class BaseSplitter(ABC):
             return None
         return text
 
-    def _merge_splits(self, splits: Iterable[str], separator: str) -> List[str]:
-        # We now want to combine these smaller pieces into medium size chunks to send to the LLM.
-        separator_len = self.length_function(separator)
+    def _merge_splits_plain_len(
+        self, splits: Iterable[str], separator: str
+    ) -> List[str]:
+        """O(N) merge fast path when length_function is builtin len."""
+        chunk_size = self.chunk_size
+        chunk_overlap = self.chunk_overlap
+        strip_whitespace = self.strip_whitespace
+        separator_len = len(separator)
 
-        chunks = []
-        current_chunk: List[str] = []
+        chunks: List[str] = []
+        current_chunk: deque = deque()
         total = 0
+
         for d in splits:
-            _len = self.length_function(d)
-            if (
-                total + _len + (separator_len if len(current_chunk) > 0 else 0)
-                > self.chunk_size
-            ):
-                if total > self.chunk_size:
+            d_len = len(d)
+            if total + d_len + (separator_len if current_chunk else 0) > chunk_size:
+                if total > chunk_size:
                     logger.warning(
                         "Created a chunk of size %s, which is longer than the specified %s",
                         total,
-                        self.chunk_size,
+                        chunk_size,
                     )
-                if len(current_chunk) > 0:
-                    chunk = self._join_chunks(current_chunk, separator)
-                    if chunk is not None:
-                        chunks.append(chunk)
-                    # Keep on popping if:
-                    # - we have a larger chunk than in the chunk overlap
-                    # - or if we still have any chunks and the length is long
-                    while total > self.chunk_overlap or (
-                        total + _len + (separator_len if len(current_chunk) > 0 else 0)
-                        > self.chunk_size
+                if current_chunk:
+                    text = separator.join(current_chunk)
+                    if strip_whitespace:
+                        text = text.strip()
+                    if text:
+                        chunks.append(text)
+                    while total > chunk_overlap or (
+                        total + d_len + (separator_len if current_chunk else 0)
+                        > chunk_size
                         and total > 0
                     ):
-                        total -= self.length_function(current_chunk[0]) + (
+                        total -= len(current_chunk.popleft()) + (
                             separator_len if len(current_chunk) > 1 else 0
                         )
-                        current_chunk = current_chunk[1:]
+            total += d_len + (separator_len if current_chunk else 0)
             current_chunk.append(d)
-            total += _len + (separator_len if len(current_chunk) > 1 else 0)
-        chunk = self._join_chunks(current_chunk, separator)
-        if chunk is not None:
-            chunks.append(chunk)
+
+        if current_chunk:
+            text = separator.join(current_chunk)
+            if strip_whitespace:
+                text = text.strip()
+            if text:
+                chunks.append(text)
         return chunks
+
+    def _merge_splits_with_lengths(
+        self, splits: Iterable[Tuple[str, int]], separator: str
+    ) -> List[str]:
+        """Merge pre-measured (text, length) splits into chunks in O(N) time."""
+        if self.length_function is len:
+            return self._merge_splits_plain_len((d for d, _ in splits), separator)
+
+        chunk_size = self.chunk_size
+        chunk_overlap = self.chunk_overlap
+        strip_whitespace = self.strip_whitespace
+        separator_len = self.length_function(separator)
+
+        chunks: List[str] = []
+        current_chunk: deque = deque()
+        current_lens: deque = deque()
+        total = 0
+
+        for d, d_len in splits:
+            if total + d_len + (separator_len if current_chunk else 0) > chunk_size:
+                if total > chunk_size:
+                    logger.warning(
+                        "Created a chunk of size %s, which is longer than the specified %s",
+                        total,
+                        chunk_size,
+                    )
+                if current_chunk:
+                    text = separator.join(current_chunk)
+                    if strip_whitespace:
+                        text = text.strip()
+                    if text:
+                        chunks.append(text)
+                    while total > chunk_overlap or (
+                        total + d_len + (separator_len if current_chunk else 0)
+                        > chunk_size
+                        and total > 0
+                    ):
+                        total -= current_lens.popleft() + (
+                            separator_len if len(current_chunk) > 1 else 0
+                        )
+                        current_chunk.popleft()
+            total += d_len + (separator_len if current_chunk else 0)
+            current_chunk.append(d)
+            current_lens.append(d_len)
+
+        if current_chunk:
+            text = separator.join(current_chunk)
+            if strip_whitespace:
+                text = text.strip()
+            if text:
+                chunks.append(text)
+        return chunks
+
+    def _merge_splits(self, splits: Iterable[str], separator: str) -> List[str]:
+        # We now want to combine these smaller pieces into medium size chunks to send to the LLM.
+        if self.length_function is len:
+            return self._merge_splits_plain_len(splits, separator)
+        length_fn = self.length_function
+        return self._merge_splits_with_lengths(
+            ((d, length_fn(d)) for d in splits), separator
+        )
+
+    @staticmethod
+    def _split_text_with_literal(
+        text: str, separator: str, keep_separator: Union[bool, Literal["start", "end"]]
+    ) -> List[str]:
+        """Fast C-level splitting for non-regex literal separators."""
+        if not separator:
+            return list(text)
+        if not keep_separator:
+            return [s for s in text.split(separator) if s]
+        parts = text.split(separator)
+        if keep_separator == "end":
+            splits = [p + separator for p in parts[:-1]]
+            if parts[-1]:
+                splits.append(parts[-1])
+            return splits
+        splits = [parts[0]] if parts[0] else []
+        splits.extend(separator + p for p in parts[1:])
+        return splits
 
     @staticmethod
     def _split_text_with_regex(
@@ -115,28 +207,23 @@ class BaseSplitter(ABC):
         if separator:
             if keep_separator:
                 # The parentheses in the pattern keep the delimiters in the result.
-                _splits = re.split(f"({separator})", text)
-                splits = (
-                    (
-                        [
-                            _splits[i] + _splits[i + 1]
-                            for i in range(0, len(_splits) - 1, 2)
-                        ]
+                _splits = _compile_regex(f"({separator})").split(text)
+                n_splits = len(_splits)
+                if keep_separator == "end":
+                    splits = [
+                        _splits[i] + _splits[i + 1] for i in range(0, n_splits - 1, 2)
+                    ]
+                    if n_splits % 2 == 1 and _splits[-1]:
+                        splits.append(_splits[-1])
+                else:
+                    splits = [_splits[0]] if _splits[0] else []
+                    splits.extend(
+                        _splits[i] + _splits[i + 1] for i in range(1, n_splits - 1, 2)
                     )
-                    if keep_separator == "end"
-                    else (
-                        [_splits[i] + _splits[i + 1] for i in range(1, len(_splits), 2)]
-                    )
-                )
-                if len(_splits) % 2 == 0:
-                    splits += _splits[-1:]
-                splits = (
-                    (splits + [_splits[-1]])
-                    if keep_separator == "end"
-                    else ([_splits[0]] + splits)
-                )
-            else:
-                splits = re.split(separator, text)
+                    if n_splits % 2 == 0 and _splits[-1]:
+                        splits.append(_splits[-1])
+                return [s for s in splits if s != ""]
+            splits = _compile_regex(separator).split(text)
         else:
             splits = list(text)
         return [s for s in splits if s != ""]
