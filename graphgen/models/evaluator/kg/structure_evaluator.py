@@ -36,6 +36,17 @@ class StructureEvaluator(BaseKGEvaluator):
         """
         total_nodes = kg.get_node_count()
         total_edges = kg.get_edge_count()
+        if total_nodes == 0:
+            logger.warning("Graph has no nodes; returning zero structural metrics.")
+            return {
+                "total_nodes": 0,
+                "total_edges": total_edges,
+                "noise_ratio": 0.0,
+                "largest_cc_ratio": 0.0,
+                "avg_degree": 0.0,
+                "powerlaw_r2": None,
+                "is_robust": False,
+            }
         degree_map = kg.get_all_node_degrees()
 
         # Noise ratio: isolated nodes / total nodes
@@ -45,7 +56,7 @@ class StructureEvaluator(BaseKGEvaluator):
         # Largest connected component
         components = kg.get_connected_components(undirected=True)
         largest_cc_ratio = (
-            len(max(components, key=len)) / total_nodes if components else 0
+            len(max(components, key=len)) / total_nodes if components else 0.0
         )
 
         avg_degree = sum(degree_map.values()) / total_nodes
