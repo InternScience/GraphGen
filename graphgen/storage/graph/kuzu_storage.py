@@ -9,6 +9,11 @@ try:
 except ImportError:
     kuzu = None
 
+try:
+    import orjson as _orjson
+except ImportError:
+    _orjson = None
+
 from graphgen.bases.base_storage import BaseGraphStorage
 
 
@@ -74,8 +79,10 @@ class KuzuStorage(BaseGraphStorage):
         if not isinstance(data_str, str) or not data_str.strip():
             return {}
         try:
+            if _orjson is not None:
+                return _orjson.loads(data_str)
             return json.loads(data_str)
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, ValueError) as e:
             print(f"Error decoding JSON: {e}")
             return {}
 
@@ -107,63 +114,68 @@ class KuzuStorage(BaseGraphStorage):
         """
 
         result = self._conn.execute(query)
-        return [row[0] for row in result if row]
+        return [row[0] for row in result if row and row[0] is not None]
 
     def get_node_count(self) -> int:
         result = self._conn.execute("MATCH (n:Entity) RETURN count(n)")
+        if not result.has_next():
+            return 0
         return result.get_next()[0]
 
     def get_edge_count(self) -> int:
         result = self._conn.execute("MATCH ()-[e:Relation]->() RETURN count(e)")
+        if not result.has_next():
+            return 0
         return result.get_next()[0]
 
     def get_connected_components(self, undirected: bool = True) -> List[Set[str]]:
-        parent = {}
-        rank = {}
+        _ = undirected
+        parent: Dict[str, str] = {}
+        rank: Dict[str, int] = {}
+
+        node_result = self._conn.execute("MATCH (n:Entity) RETURN n.id")
+        while node_result.has_next():
+            row = node_result.get_next()
+            if row and row[0] is not None:
+                node_id = row[0]
+                parent[node_id] = node_id
+                rank[node_id] = 0
+
+        if not parent:
+            return []
 
         def find(x: str) -> str:
-            if parent[x] != x:
-                parent[x] = find(parent[x])
-            return parent[x]
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
 
-        def union(x: str, y: str):
-            root_x, root_y = find(x), find(y)
-            if root_x == root_y:
-                return
-            if rank[root_x] < rank[root_y]:
-                parent[root_x] = root_y
-            elif rank[root_x] > rank[root_y]:
-                parent[root_y] = root_x
-            else:
-                parent[root_y] = root_x
-                rank[root_x] += 1
-
-        all_nodes = self.get_all_node_degrees().keys()
-        for node_id in all_nodes:
-            parent[node_id] = node_id
-            rank[node_id] = 0
-
-        query = (
-            """
-            MATCH (a:Entity)-[e:Relation]-(b:Entity)
-            RETURN DISTINCT a.id, b.id
-        """
-            if undirected
-            else """
-            MATCH (a:Entity)-[e:Relation]->(b:Entity)
-            RETURN DISTINCT a.id, b.id
-        """
+        # Every Relation edge has a single directed tuple (a -> b); unioning (a, b)
+        # yields identical connected components for both undirected and directed graphs
+        # without double-scanning edges or running a DISTINCT hash aggregate.
+        edge_result = self._conn.execute(
+            "MATCH (a:Entity)-[e:Relation]->(b:Entity) RETURN a.id, b.id"
         )
-
-        result = self._conn.execute(query)
-        for row in result:
+        while edge_result.has_next():
+            row = edge_result.get_next()
             if row and len(row) >= 2:
-                union(row[0], row[1])
+                src, dst = row[0], row[1]
+                if src == dst or src not in parent or dst not in parent:
+                    continue
+                root_x, root_y = find(src), find(dst)
+                if root_x == root_y:
+                    continue
+                if rank[root_x] < rank[root_y]:
+                    parent[root_x] = root_y
+                elif rank[root_x] > rank[root_y]:
+                    parent[root_y] = root_x
+                else:
+                    parent[root_y] = root_x
+                    rank[root_x] += 1
 
-        components_dict = defaultdict(set)
-        for node_id in all_nodes:
-            root = find(node_id)
-            components_dict[root].add(node_id)
+        components_dict: Dict[str, Set[str]] = defaultdict(set)
+        for node_id in parent:
+            components_dict[find(node_id)].add(node_id)
 
         return list(components_dict.values())
 
@@ -340,16 +352,9 @@ class KuzuStorage(BaseGraphStorage):
     ):
         """
         Insert or Update edge.
-        Note: We explicitly ensure nodes exist before merging the edge to avoid errors,
-        although GraphGen generally creates nodes before edges.
+        Uses a direct adjacency lookup instead of a full Rel-table MERGE scan
+        and avoids redundant upfront has_node() transactions on the happy path.
         """
-        # Ensure source node exists and target node exists
-        if not self.has_node(source_node_id) or not self.has_node(target_node_id):
-            print(
-                f"Cannot upsert edge {source_node_id}->{target_node_id} as one or both nodes do not exist."
-            )
-            return
-
         try:
             json_data = json.dumps(edge_data, ensure_ascii=False)
         except (TypeError, ValueError) as e:
@@ -357,15 +362,29 @@ class KuzuStorage(BaseGraphStorage):
                 f"Error serializing JSON for edge {source_node_id}->{target_node_id}: {e}"
             )
             return
-        query = """
-            MATCH (a:Entity {id: $src}), (b:Entity {id: $dst})
-            MERGE (a)-[e:Relation]->(b)
-            ON MATCH SET e.data = $data
-            ON CREATE SET e.data = $data
-        """
-        self._conn.execute(
-            query, {"src": source_node_id, "dst": target_node_id, "data": json_data}
+
+        params = {"src": source_node_id, "dst": target_node_id, "data": json_data}
+        existing = self._conn.execute(
+            "MATCH (a:Entity {id: $src})-[e:Relation]->(b:Entity {id: $dst}) RETURN e.data",
+            {"src": source_node_id, "dst": target_node_id},
         )
+        if existing.has_next():
+            self._conn.execute(
+                "MATCH (a:Entity {id: $src})-[e:Relation]->(b:Entity {id: $dst}) SET e.data = $data",
+                params,
+            )
+            return
+
+        created = self._conn.execute(
+            "MATCH (a:Entity {id: $src}), (b:Entity {id: $dst}) "
+            "CREATE (a)-[e:Relation {data: $data}]->(b) RETURN count(e)",
+            params,
+        )
+        if not created.has_next() or created.get_next()[0] == 0:
+            if not self.has_node(source_node_id) or not self.has_node(target_node_id):
+                print(
+                    f"Cannot upsert edge {source_node_id}->{target_node_id} as one or both nodes do not exist."
+                )
 
     def delete_node(self, node_id: str):
         # DETACH DELETE removes the node and all connected edges
@@ -379,7 +398,7 @@ class KuzuStorage(BaseGraphStorage):
             RETURN DISTINCT b.id
         """
         result = self._conn.execute(query, {"id": node_id})
-        return [row[0] for row in result if row]
+        return [row[0] for row in result if row and row[0] is not None]
 
     def clear(self):
         """Clear all data but keep schema (or drop tables)."""
