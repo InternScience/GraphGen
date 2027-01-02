@@ -9,7 +9,10 @@ def evaluate_triple(
     src_storage: BaseKVStorage,
     tgt_storage: BaseKVStorage,
 ) -> dict[str, Any]:
-    forward_meta = tgt_storage.get_by_id("_meta_forward")
+    forward_meta = tgt_storage.get_by_id("_meta_forward") or {}
+    if not forward_meta:
+        logger.warning("No _meta_forward found in target storage; skipping evaluation.")
+        return {key: [] for key in triple_evaluators}
 
     tasks = []
     for chunk_id, unit_ids in forward_meta.items():
@@ -18,11 +21,17 @@ def evaluate_triple(
         nodes = []
         edges = []
 
-        for unit_id in unit_ids:
+        for unit_id in unit_ids or []:
             unit_data = tgt_storage.get_by_id(unit_id)
-            if "node" in unit_data and unit_data["node"]:
+            if not isinstance(unit_data, dict):
+                logger.warning(
+                    "Missing or invalid unit data for unit_id %s; skipping.",
+                    unit_id,
+                )
+                continue
+            if unit_data.get("node"):
                 nodes.append(unit_data["node"])
-            if "edge" in unit_data and unit_data["edge"]:
+            if unit_data.get("edge"):
                 edges.append(unit_data["edge"])
 
         tasks.append((chunk_content, nodes, edges))
